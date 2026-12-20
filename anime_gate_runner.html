@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Anime Gate Runner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#fff;font-family:system-ui,Arial,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.wrap{width:min(100%,520px);padding:14px}.top{display:flex;justify-content:space-between;align-items:center;margin:0 4px 10px}.top h1{font-size:20px;margin:0}.pill{background:#25344b;border-radius:20px;padding:7px 12px;font-weight:700}
+canvas{width:100%;height:auto;display:block;border:2px solid #34445e;border-radius:18px;background:#8ed8ff;touch-action:pan-y}
+.controls{display:flex;gap:10px;margin-top:10px}.controls button,.overlay button{border:0;border-radius:13px;padding:13px 16px;font-weight:800;font-size:15px;background:#ffcf4a;color:#29202a;cursor:pointer}.controls button{flex:1}.hint{text-align:center;color:#b9c7d9;font-size:13px;margin:9px 0}.overlay{position:fixed;inset:0;background:#08111dcc;display:flex;align-items:center;justify-content:center;padding:20px}.panel{max-width:380px;width:100%;background:#1b2940;border:1px solid #536985;border-radius:20px;padding:24px;text-align:center;box-shadow:0 20px 60px #0008}.panel h2{margin:0 0 8px;font-size:26px}.panel p{color:#d4dfef;line-height:1.45}.panel button{margin-top:8px;width:100%}.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>🐾 Anime Gate Runner</h1><div class="pill">Gems: <span id="score">0</span></div></div>
+  <canvas id="game" width="480" height="720" aria-label="Anime Gate Runner game"></canvas>
+  <div class="controls"><button id="left">◀ LEFT</button><button id="right">RIGHT ▶</button></div>
+  <div class="hint">Use ← → or A / D. Choose blue upgrade gates; avoid red gates!</div>
+</div>
+<div class="overlay" id="start">
+ <div class="panel"><h2>Anime Gate Runner</h2><p>Run down the sky track, collect gems and pick upgrade gates to power up your anime runner. Dodge the red gates!</p><p><b>Controls:</b> Arrow keys, A / D, or the buttons.</p><button id="play">PLAY</button></div>
+</div>
+<div class="overlay hidden" id="end">
+ <div class="panel"><h2>Run complete!</h2><p id="result"></p><button id="again">RUN AGAIN</button></div>
+</div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+const scoreEl=document.getElementById('score');
+let player,items,score,speed,frame,running,roadOffset;
+const W=480,H=720;
+function reset(){player={x:240,y:585,size:1};items=[];score=0;speed=4;frame=0;roadOffset=0;scoreEl.textContent=0;}
+function rounded(x,y,w,h,r,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+function spawn(){let lane=Math.random()<.5?145:335;let type=Math.random();if(type<.55)items.push({kind:'gem',x:Math.random()*300+90,y:-30});else{let left=Math.random()<.5;items.push({kind:'gate',x:left?145:335,y:-100,delta:left?Math.floor(Math.random()*5)+2:-(Math.floor(Math.random()*4)+1),label:left?'+':'−'});}}
+function drawGirl(){
+ ctx.save();ctx.translate(player.x,player.y);ctx.scale(player.size,player.size);
+ // soft shadow and running legs
+ ctx.fillStyle='#24415b44';ctx.beginPath();ctx.ellipse(0,39,34,10,0,0,Math.PI*2);ctx.fill();
+ ctx.lineCap='round';
+ ctx.strokeStyle='#26334f';ctx.lineWidth=10;
+ ctx.beginPath();ctx.moveTo(-9,43);ctx.lineTo(-17,63);ctx.lineTo(-26,67);ctx.moveTo(9,43);ctx.lineTo(18,59);ctx.lineTo(27,62);ctx.stroke();
+ ctx.strokeStyle='#f7f8ff';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(-16,61);ctx.lineTo(-26,66);ctx.moveTo(17,57);ctx.lineTo(27,61);ctx.stroke();
+ // flowing hair
+ ctx.fillStyle='#202b48';ctx.beginPath();ctx.moveTo(-21,-24);ctx.quadraticCurveTo(-42,4,-30,48);ctx.quadraticCurveTo(-12,36,-13,9);ctx.fill();
+ ctx.beginPath();ctx.moveTo(18,-24);ctx.quadraticCurveTo(42,5,29,46);ctx.quadraticCurveTo(12,34,13,8);ctx.fill();
+ // cat ears
+ ctx.fillStyle='#202b48';ctx.beginPath();ctx.moveTo(-19,-32);ctx.lineTo(-31,-58);ctx.quadraticCurveTo(-10,-52,-5,-35);ctx.fill();
+ ctx.beginPath();ctx.moveTo(18,-32);ctx.lineTo(31,-58);ctx.quadraticCurveTo(10,-52,5,-35);ctx.fill();
+ ctx.fillStyle='#f39bad';ctx.beginPath();ctx.moveTo(-20,-39);ctx.lineTo(-26,-52);ctx.lineTo(-12,-42);ctx.fill();ctx.beginPath();ctx.moveTo(20,-39);ctx.lineTo(26,-52);ctx.lineTo(12,-42);ctx.fill();
+ // face
+ ctx.fillStyle='#ffe0d0';ctx.beginPath();ctx.ellipse(0,-12,22,27,0,0,Math.PI*2);ctx.fill();
+ // bangs
+ ctx.fillStyle='#202b48';ctx.beginPath();ctx.moveTo(-22,-20);ctx.quadraticCurveTo(-18,-51,5,-42);ctx.quadraticCurveTo(25,-39,22,-10);ctx.quadraticCurveTo(13,-21,8,-25);ctx.lineTo(1,-8);ctx.lineTo(-5,-26);ctx.lineTo(-17,-9);ctx.quadraticCurveTo(-23,-10,-22,-20);ctx.fill();
+ // highlights in hair
+ ctx.strokeStyle='#536487';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-12,-35);ctx.quadraticCurveTo(-4,-43,2,-37);ctx.moveTo(8,-34);ctx.quadraticCurveTo(16,-31,17,-22);ctx.stroke();
+ // eyes and expression
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(-9,-10,5,7,0,0,Math.PI*2);ctx.ellipse(9,-10,5,7,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#b43f78';ctx.beginPath();ctx.ellipse(-8,-9,2.7,5,0,0,Math.PI*2);ctx.ellipse(10,-9,2.7,5,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-7,-12,1.4,0,7);ctx.arc(11,-12,1.4,0,7);ctx.fill();
+ ctx.strokeStyle='#713c5a';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(0,2,4,0.1,Math.PI-.1);ctx.stroke();
+ ctx.fillStyle='#f28b9b77';ctx.beginPath();ctx.ellipse(-15,1,5,2.5,0,0,7);ctx.ellipse(15,1,5,2.5,0,0,7);ctx.fill();
+ // sailor-style outfit
+ ctx.fillStyle='#f7f8ff';ctx.beginPath();ctx.moveTo(-16,13);ctx.quadraticCurveTo(0,8,16,13);ctx.lineTo(24,48);ctx.lineTo(-24,48);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#405778';ctx.beginPath();ctx.moveTo(-12,14);ctx.lineTo(12,14);ctx.lineTo(0,29);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#e84e79';ctx.beginPath();ctx.moveTo(-5,18);ctx.lineTo(5,18);ctx.lineTo(8,28);ctx.lineTo(0,34);ctx.lineTo(-8,28);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#303d5c';ctx.beginPath();ctx.moveTo(-23,44);ctx.lineTo(23,44);ctx.lineTo(27,55);ctx.lineTo(-27,55);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#657895';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,45);ctx.lineTo(0,54);ctx.moveTo(-12,46);ctx.lineTo(-15,54);ctx.moveTo(12,46);ctx.lineTo(15,54);ctx.stroke();
+ // little arm swing
+ ctx.strokeStyle='#ffe0d0';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(-15,19);ctx.lineTo(-28,31);ctx.moveTo(15,19);ctx.lineTo(27,29);ctx.stroke();
+ ctx.restore();
+}
+function tick(){if(!running)return;frame++;roadOffset+=speed;if(frame%54===0)spawn();for(const it of items)it.y+=speed;
+ for(let i=items.length-1;i>=0;i--){let it=items[i];if(Math.abs(it.y-player.y)<42&&Math.abs(it.x-player.x)<55){if(it.kind==='gem')score+=10;else{player.size=Math.max(.75,Math.min(1.65,player.size+it.delta*.055));score+=Math.max(0,it.delta)*5;}items.splice(i,1);scoreEl.textContent=score;}else if(it.y>H+50)items.splice(i,1);}
+ if(frame>1500){finish();return;}draw();requestAnimationFrame(tick);}
+function move(dir){if(!running)return;player.x=Math.max(115,Math.min(365,player.x+dir*55));}
+function finish(){running=false;document.getElementById('result').textContent='You collected '+score+' gems and finished with '+Math.round(player.size*100)+'% power.';document.getElementById('end').classList.remove('hidden');}
+function start(){document.getElementById('start').classList.add('hidden');document.getElementById('end').classList.add('hidden');reset();running=true;tick();}
+document.getElementById('play').onclick=start;document.getElementById('again').onclick=start;
+document.getElementById('left').onclick=()=>move(-1);document.getElementById('right').onclick=()=>move(1);
+window.addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))move(-1);if(['ArrowRight','d','D'].includes(e.key))move(1);});
+reset();draw();
+</script>
+</body></html>
